@@ -7,15 +7,16 @@ import React from "react";
 //new image imports
 import saleViewImg from "../../assets/sale_sidebar_view.png";
 import transactionHistoryImg from "../../assets/sale_sidebar_trans_history.png";
-import inventoryViewImg from "../../assets/sale_sidebar_config.png";
 import offersDiscountImg from "../../assets/sale_sidebar_discounts.png";
 import salesConfigImg from "../../assets/Inventory_settings.png";
-
+import inventoryReportImg from "../../assets/Inventory_report.png";
+import viewInventoryImg from "../../assets/sale_sidebar_view_inventory.png";
 function SalesSidebar({
   activeSection,
   onSaleViewClick,
   onTransactionHistoryClick,
   onInventoryViewClick,
+  onSalesReportClick,
   onOffersDiscountClick,
   onSalesConfigClick,
 }) {
@@ -33,22 +34,28 @@ function SalesSidebar({
       onClick: onTransactionHistoryClick,
     },
     {
-      id: "inventory-view",
-      label: "Inventory View",
-      icon: inventoryViewImg,
+      id: "view-inventory",
+      label: "View Inventory",
+      icon: viewInventoryImg,
       onClick: onInventoryViewClick,
     },
     {
-      id: "offers-discount",
-      label: "Offers and Discount View",
-      icon: offersDiscountImg,
-      onClick: onOffersDiscountClick,
+      id: "sales-report",
+      label: "Sales Report",
+      icon: inventoryReportImg,
+      onClick: onSalesReportClick,
     },
     {
       id: "sales-config",
       label: "Sales Configurations",
       icon: salesConfigImg,
       onClick: onSalesConfigClick,
+    },
+    {
+      id: "offers-discount",
+      label: "Offers and Discount View",
+      icon: offersDiscountImg,
+      onClick: onOffersDiscountClick,
     },
   ];
 
