@@ -5,9 +5,7 @@ import { apiClient } from "../api/client";
 import Dashboard_inventory from "../assets/Dashboard_inventory.png";
 import Dashboard_logout from "../assets/Dashboard_logout.png";
 import Dashboard_settings from "../assets/Dashboard_settings.png";
-import Dashboard_viewmore from "../assets/Dashboard_viewmore.png";
 import Dashboard_notification from "../assets/Dashboard_notification.png";
-import Dashboard_Morawakle from "../assets/Dashboard_Morawakle.png";
 import Dashboard_sales from "../assets/Dashboard_sales.png";
 
 // Animation variants
@@ -109,11 +107,11 @@ function Sidebar() {
               icon: Dashboard_inventory,
               label: "Inventory",
             },
-            // {
-            //   to: "sales",
-            //   icon: Dashboard_sales,
-            //   label: "Sales",
-            // },
+            {
+              to: "sales",
+              icon: Dashboard_sales,
+              label: "Sales",
+            },
             {
               to: "settings",
               icon: Dashboard_settings,
@@ -130,13 +128,6 @@ function Sidebar() {
               >
                 <div className="relative flex flex-col items-center mb-2">
                   <img className="w-12 object-contain" src={item.icon} alt={item.label} />
-                  {currentPath === `/dashboard/${item.to}` && (
-                    <span className="absolute right-[-32px] top-1/2 -translate-y-1/2">
-                      <svg className="w-8 h-8 text-gray-400" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
-                        <path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" />
-                      </svg>
-                    </span>
-                  )}
                 </div>
                 <span className="text-sm font-medium text-center mt-1">
                   {item.label}
@@ -156,13 +147,6 @@ function Sidebar() {
             >
               <div className="relative flex flex-col items-center mb-2">
                 <img className="w-12 object-contain" src={Dashboard_logout} alt="Logout" />
-                {currentPath === "/dashboard/logout" && (
-                  <span className="absolute right-[-32px] top-1/2 -translate-y-1/2">
-                    <svg className="w-8 h-8 text-gray-400" fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" />
-                    </svg>
-                  </span>
-                )}
               </div>
               <span className="text-sm font-medium text-center mt-1">
                 {isLoggingOut ? "Logging out..." : "Logout"}

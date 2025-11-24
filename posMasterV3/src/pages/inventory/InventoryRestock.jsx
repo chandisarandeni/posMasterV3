@@ -1,22 +1,30 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useState } from "react";
 import { apiClient } from "../../api/client";
-import { ChevronDown, Printer, ChevronUp } from "lucide-react";
+import { ChevronDown, ChevronUp } from "lucide-react";
 import AddRegitemsImg from "../../assets/add_reg_items.png";
 
 import NotFoundImg from "../../assets/nonicons_not-found-16.png";
 import ReturnItemsImg from "../../assets/return_items.png";
-import DisposeItemsImg from "../../assets/dispose_items.png";
 import barcodeImg from "../../assets/barcode.png";
 import SalesItemCard from "../../components/SalesItemCard";
 import { generateUniqueString } from "../../util/generate";
 
-function InventoryRestock() {
+//modal images
+import successImage from '../../assets/Success.png';
+import failedImage from '../../assets/Failed.png';
+import { appendCurrentTimeToDate, extractDateOnly, getCurrentDate, getCurrentDateTime } from "../../util/date";
+import { validateReturnForm, validateStockForm } from "../../util/validate";
+
+function InventoryRestock({ isActive }) {
 
   // modal state: { open: boolean, type: 'success' | 'failed' | null }
   const [modal, setModal] = useState({ open: false, type: null });
+  const closeModal = () => setModal({ open: false, type: null });
   // Fetch Categories from API and create mapping
   const [suppliers, setSuppliers] = useState([]);
+  // Refetch when section becomes active
   useEffect(() => {
+    if (isActive) {
     // user list(to populate dropdowns)
     const fetchSuppliers = async () => {
       try {
@@ -35,11 +43,14 @@ function InventoryRestock() {
     };
 
     fetchSuppliers();
-  }, []);
+  }
+  }, [isActive]);
 
   // Fetch Categories from API and create mapping
   const [users, setUsers] = useState([]);
+  // Refetch when section becomes active
   useEffect(() => {
+    if (isActive) {
     // user list(to populate dropdowns)
     const fetchUsers = async () => {
       try {
@@ -57,11 +68,16 @@ function InventoryRestock() {
     };
 
     fetchUsers();
-  }, []);
+  }
+  }, [isActive]);
+
+  // right section controls
+  const [rightActiveSection, setRightActiveSection] = useState("buttons"); // "buttons" | "dispose" | "add" | "return"
 
   // registered item list
   const [inventoryItems, setInventoryItems] = useState([]);
   const fetchItems = async () => {
+    console.log("item list repopulated");
     try {
       const response = await apiClient.get("api/itemRegistry/extended");
       if (response.data.status === "success") {
@@ -74,13 +90,19 @@ function InventoryRestock() {
     }
   };
   // Fetch items from API
+  // Refetch when section becomes active
   useEffect(() => {
+    if (isActive) {
+      console.log('items are fetching when active with right active section?');
     fetchItems();
-  }, []);
+    }
+  }, [rightActiveSection]);
 
 
   // Fetch Categories from API and create mapping
+  // Refetch when section becomes active
   useEffect(() => {
+    if (isActive) {
     const fetchCategories = async () => {
       try {
         const response = await apiClient.get("api/categories");
@@ -95,7 +117,8 @@ function InventoryRestock() {
     };
 
     fetchCategories();
-  }, []);
+  }
+  }, [isActive]);
 
   // State for category/brand mapping
   const [itemCategories, setItemCategories] = useState([
@@ -152,7 +175,8 @@ function InventoryRestock() {
     const searchTerm = (search || "").toLowerCase();
     const matchesSearch =
       (item?.item_name || "").toLowerCase().includes(searchTerm) ||
-      (item?.batch_code || "").toLowerCase().includes(searchTerm);
+      (item?.batch_code || "").toLowerCase().includes(searchTerm) ||
+      (item?.sku || "").toLowerCase().includes(searchTerm);
 
     return matchesCategory && matchesAvailability && matchesSearch;
   });
@@ -164,8 +188,6 @@ function InventoryRestock() {
   // const [openSupplier, setOpenSupplier] = useState(true);
   //replaced with this
   const [openFormBlock, setopenFormBlock] = useState('item'); //item || stock || supplier || 
-  // right section controls
-  const [rightActiveSection, setRightActiveSection] = useState("buttons"); // "buttons" | "dispose" | "add" | "return"
 
 
   //mid section logic
@@ -188,37 +210,201 @@ function InventoryRestock() {
   }, [invoiceGenerate]);
 
 
-  const [selectedSupplier, setselectedSupplier] = useState({});
-  const [selectedEmpPrep, setSelectedEmpPrep] = useState({});
-  const [selectedEmpAuth, setSeleselectedEmpAuth] = useState({});
-
-  //storing additional data from api just in case(form data is maintained seperately)
-  const [selectedRegItem, setSelectedRegItem] = useState({});
-  const [selectedReturnItem, setselectedReturnItem] = useState({});
-
   //item list for the mid section table
-  const [selectedStockItemList, setSelectedRegItemList] = useState([
+  const [selectedStockItemList, setSelectedStockItemList] = useState([]);
 
-  ]);
+  const [selectedReturnItemList, setSelectedReturnItemList] = useState([]);
 
-  const [selectedReturnItemList, setSelectedReturnItemList] = useState([
+  // Calculate total for selectedStockItemList with discount deduction
+  const stockTotal = selectedStockItemList.reduce((total, item) => {
+    const discountedPrice = item.stock_price - (item.item_discount_amt || 0);
+    return total + (discountedPrice * item.quantity);
+  }, 0);
 
-  ]);
+  // Calculate total for selectedReturnItemList with discount deduction
+  const returnTotal = selectedReturnItemList.reduce((total, item) => {
+    const discountedPrice = item.stock_price - (item.item_discount_amt || 0);
+    return total + (discountedPrice * item.quantity);
+  }, 0);
+
+  //Just in case for wenuja
+  // Calculate total discount amounts for display
+  const totalStockDiscount = selectedStockItemList.reduce((total, item) => {
+    return total + ((item.item_discount_amt || 0) * item.quantity);
+  }, 0);
+
+  const totalReturnDiscount = selectedReturnItemList.reduce((total, item) => {
+    return total + ((item.item_discount_amt || 0) * item.quantity);
+  }, 0);
+
+  // State for form inputs
+  const [cashAmount, setCashAmount] = useState(0);
+  const [finalDiscount, setFinalDiscount] = useState(0);
+  // Calculate the main totals(for table bottom content area)
+  const totalAmount = (stockTotal - returnTotal) - parseFloat(finalDiscount || 0);
+  const changeAmount = parseFloat(cashAmount || 0) - totalAmount;
 
   //select table rows and load form sections
-  const selectRowStock = () => {
+  const addRegItemToForm = (item) => {
+    console.log(item.batch_code+"  mmmmm");
+
+    //to make left section's return item block invisible or removed only after selecting a return item from the table
+    setReturnItemSelected(false);
+        //load item basic details(loaded for all item types-reg, return...etc)
+    setFormDataRegItem({
+      sku: item.sku,
+
+      _id: item._id,
+      id: item.id,
+      stock_trace: item.stock_trace,
+      item_name: item.item_name,
+      item_image_url: item.item_image_url,
+      //batch_code: item.batch_code,
+      maximum_capacity: item.maximum_capacity,
+      uom_id: item.uom_id,
+      category_id: item.category_id,
+      inventory_id: item.inventory_id,
+      item_update_datetime: item.item_update_datetime,
+      item_created_datetime: item.item_created_datetime,
+      __v: item._v,
+      uom: {
+        _id: item.uom?._id,
+        id: item.uom?._id,
+        symbol: item.uom?.symbol,
+        unit_name: item.uom?.unit_name,
+        __v: item.uom?._v,
+      },
+      category: {
+        _id: item.category?._id,
+        id: item.category?.id,
+        brand: item.category?.brand,
+        type: item.category?.type,
+        __v: item.category?._v,
+      },
+      inventory: item.inventory,
+      availability: item.availability
+    });
+
+    setFormDataStock({
+      batch_code: item.batch_code,
+      quantity: item.quantity,
+      threshold_limit: item.threshold_limit,
+      stock_price: item.stock_price,
+      retail_price: item.retail_price,
+      expired_datetime: item.expired_datetime,
+      availability: item.availability,
+
+      //discount is given within the frontend
+      discount: item.item_discount_amt
+    });
+    //load item into bucket just in case
+    //setSelectedRegItem(item);
+
+    //setFormDataRegItem(fd => ({ ...fd, ...item })); //not usefull with new row block obj
+    //fetch stock list for item sku
+    fetchStockEntries(item.sku);
 
   }
-  const selectRowReturn = () => {
 
+  const addReturnItemToForm = (item) => {
+    //validation of some sort?
+
+    //to make left section's return item block visible only after selecting a return item from the table
+    setReturnItemSelected(true);
+
+    //load item basic details(loaded for all item types-reg, return...etc)
+    setFormDataRegItem({
+      sku: item.sku,
+
+      _id: item._id,
+      id: item.id,
+      stock_trace: item.stock_trace,
+      item_name: item.item_name,
+      item_image_url: item.item_image_url,
+      //batch_code: item.batch_code,
+      maximum_capacity: item.maximum_capacity,
+      uom_id: item.uom_id,
+      category_id: item.category_id,
+      inventory_id: item.inventory_id,
+      item_update_datetime: item.item_update_datetime,
+      item_created_datetime: item.item_created_datetime,
+      __v: item._v,
+      uom: {
+        _id: item.uom?._id,
+        id: item.uom?._id,
+        symbol: item.uom?.symbol,
+        unit_name: item.uom?.unit_name,
+        __v: item.uom?._v,
+      },
+      category: {
+        _id: item.category?._id,
+        id: item.category?.id,
+        brand: item.category?.brand,
+        type: item.category?.type,
+        __v: item.category?._v,
+      },
+      inventory: item.inventory,
+      availability: item.availability
+    });
+
+    setFormDataStock({
+      batch_code: item.batch_code,
+      quantity: item.quantity,
+      threshold_limit: item.threshold_limit,
+      stock_price: item.stock_price,
+      retail_price: item.retail_price,
+      expired_datetime: item.expired_datetime,
+      availability: item.availability,
+
+      //discount is given within the frontend
+      discount: item.item_discount_amt
+    });
+    //load item into bucket just in case
+    //setSelectedRegItem(item);
+
+    //setFormDataRegItem(fd => ({ ...fd, ...item })); //not usefull with new row block obj
+    //fetch stock list for item sku
+    fetchStockEntries(item.sku);
+
+    setFormDataReturnItem({
+      sku: "",
+
+      stock_price: item.stock_price,
+      retail_price: item.retail_price,
+
+      batch_code: item.batch_code,
+      quantity: item.return_quantity,
+      return_description: item.return_description
+    }
+    );
+
+
+    
+    
   }
 
-  const addItemToList = () => {
+  //adding an item from form back to the item table row based on ret/reg item
+  const addNewRegItem = () => {
+
+    if (!returnItemSelected) {
+    //prevent adding items without selecting table rows
+    if(formDataRegItem.id===0){
+      return;
+    }
+
+  //validate stock data input fields
+  const { valid, formErrors: validationErrors } = validateStockForm(formDataStock);
+  setFormErrors(validationErrors);
+
+  if (!valid) {
+    // bail out so UI shows highlights
+    console.warn("Validation failed", validationErrors);
+    return;
+  }
+    //hide the return description Upon VALIDATION SUCCESS
+    setReturnItemSelected(false);
 
     //check if it already exists on the item list first
-    // console.log(formDataRegItem.id);
-    // console.log(formDataRegItem._id);
-    if (rightActiveSection != "return") {
       const newRegItem = {
         _id: formDataRegItem._id,
         id: formDataRegItem.id,
@@ -243,14 +429,37 @@ function InventoryRestock() {
         expired_datetime: formDataStock.expired_datetime,
         availability: formDataStock.availability,
 
+        item_discount_amt: parseFloat(formDataStock.discount),
+
         uom_symbol: formDataStock.uom?.uom_symbol
       };
       console.log(newRegItem);
       //TODO: do a validation first
-      setSelectedRegItemList(prev => [...prev, newRegItem]);
+
+      // Update existing item by id instead of adding new item
+      setSelectedStockItemList(prev => 
+        prev.map(prevItem => 
+          prevItem.id === formDataRegItem.id ? newRegItem : prevItem
+        )
+      );
+
+      //finally clear inputs
+      clearFormInput();
+      setReturnItemSelected(false);
+      //also clear the recent batch code changes
+      setStockEntries([]);
+
     }
     else {
       console.log("return item was selected");
+
+      // const { valid, formReturnErrors: validationErrors } = validateReturnForm(formDataReturnItem);
+      // setFormReturnErrors(validationErrors);
+      // if (!valid) {
+      //   console.warn("Return validation failed", validationErrors);
+      //   return; // don't proceed if invalid
+      // }
+
       const newRetItem = {
 
         _id: formDataRegItem._id,
@@ -267,22 +476,95 @@ function InventoryRestock() {
         __v: formDataRegItem.__v,
         inventory: formDataRegItem.inventory,
 
-        sku: formDataStock.sku,
+        sku: formDataRegItem.sku,
         threshold_limit: parseFloat(formDataStock.threshold_limit) || 0,
         stock_price: parseFloat(formDataStock.stock_price) || 0,
         retail_price: parseFloat(formDataStock.retail_price) || 0,
         expired_datetime: formDataStock.expired_datetime,
         availability: formDataStock.availability,
 
-        batch_code: formDataReturnItem.batch_code,
-        quantity: parseFloat(formDataReturnItem.quantity) || 0,
+        //the batch code for table row is considered is this
+        batch_code: formDataStock.batch_code,
+        quantity: parseFloat(formDataReturnItem.quantity),
         uom_symbol: formDataStock.uom?.uom_symbol,
-        return_description: formDataReturnItem.return_description
+
+        item_discount_amt: formDataStock.discount,
+
+        return_description: formDataReturnItem.return_description,
+        return_quantity: formDataReturnItem.quantity
+        
       };
       console.log(newRetItem);
       //TODO: do a validation first
-      setSelectedReturnItemList(prev => [...prev, newRetItem]);
+      //setSelectedReturnItemList(prev => [...prev, newRetItem]);
+      // Update existing item by id instead of adding new item
+      setSelectedReturnItemList(prev => 
+        prev.map(prevItem => 
+          prevItem.id === formDataRegItem.id ? newRetItem : prevItem
+        )
+      );
+
+      //finally clear inputs
+      clearFormInput();
+      setReturnItemSelected(false);
+      //also clear the recent batch code changes
+      setStockEntries([]);
+
     }
+  }
+
+  const clearFormInput = () => {
+    // console.log(stock);
+    // setFormDataReturnItem(prev => ({ ...prev, stock: stock }));
+
+    setFormDataRegItem(
+      {
+            sku: "",
+
+            _id: "",
+            id: 0,
+            stock_trace: [0],
+            item_name: "",
+            item_image_url: "",
+            maximum_capacity: 10,
+            uom_id: 10,
+            category_id: 10,
+            inventory_id: 11,
+            item_update_datetime: "",
+            item_created_datetime: "",
+            __v: 0,
+            uom: {
+              _id: "",
+              id: 0,
+              symbol: "",
+              unit_name: "",
+              __v: 0
+            },
+            category: {
+              _id: "",
+              id: 0,
+              brand: "",
+              type: "",
+              __v: 0
+            },
+            inventory: null,
+            availability: true
+      }
+    );
+
+    setFormDataStock(
+      {
+      batch_code: "",
+      quantity: 0,
+      threshold_limit: 0,
+      stock_price: 0,
+      retail_price: 0,
+      expired_datetime: null,
+      availability: true,
+
+      discount: 0
+      }
+    );
   }
 
   //verify if it's a return item, register item or a dispose item
@@ -290,23 +572,13 @@ function InventoryRestock() {
 
 
   //removes item from list by id
-  const removeItemFromList = (id) => {
-    setSelectedRegItemList(prev => prev.filter(item => item.id !== id));
+  const removeStockItemFromList = (id) => {
+    setSelectedStockItemList(prev => prev.filter(item => item.id !== id));
+  }
+    const removeReturnItemFromList = (id) => {
+    setSelectedReturnItemList(prev => prev.filter(item => item.id !== id));
   }
 
-  //totalValues
-  const { totalStock, totalRetail } = useMemo(() => {
-    return selectedStockItemList.reduce(
-      (acc, item) => {
-        const s = Number(item?.stock_total ?? 0);
-        const r = Number(item?.retail_total ?? 0);
-        acc.totalStock += Number.isFinite(s) ? s : 0;
-        acc.totalRetail += Number.isFinite(r) ? r : 0;
-        return acc;
-      },
-      { totalStock: 0, totalRetail: 0 }
-    );
-  }, [selectedStockItemList]);
 
   const [formDataRegItem, setFormDataRegItem] = useState({
 
@@ -343,18 +615,21 @@ function InventoryRestock() {
   });
 
   const [formDataStock, setFormDataStock] = useState({
-    batch_code: "batch",
-    quantity: 110,
-    threshold_limit: 20,
-    stock_price: 20,
-    retail_price: 35,
-    expired_datetime: "2025-12-31T23:59:59",
-    availability: true
+    batch_code: "",
+    quantity: 0,
+    threshold_limit: 0,
+    stock_price: 0,
+    retail_price: 0,
+    expired_datetime: null,
+    availability: true,
+
+    discount: 0
   });
+  //to validate and
+  const [formErrors, setFormErrors] = useState({});
   
-  const [stockEntries, setStockEntries] = useState([]);
-
-
+  
+  //date for batch code item cards
   const formatDateSafe = (dateStr) => {
     if (!dateStr) return '';
     try {
@@ -366,9 +641,10 @@ function InventoryRestock() {
       return '';
     }
   };
-
+  
+  const [stockEntries, setStockEntries] = useState([]);
   // fetch stock entries for a given SKU
-  const fetchStockEntries = async (sku) => {
+  const fetchStockEntries = async (sku, isStockItem) => {
     if (!sku) return;
     try {
       const response = await apiClient.get(`api/restocks/stock-data/${sku}`);
@@ -377,28 +653,60 @@ function InventoryRestock() {
       if (payload) {
         if (payload.status === 'success' && Array.isArray(payload.data)) {
           setStockEntries(payload.data);
+          console.log(stockEntries);
         } else if (Array.isArray(payload)) {
           setStockEntries(payload);
         } else if (Array.isArray(payload.data)) {
           setStockEntries(payload.data);
         } else {
           setStockEntries([]);
-          setStockFetchError(payload.message || 'Unexpected response shape');
+          //setStockFetchError(payload.message || 'Unexpected response shape');
         }
 
       } else {
         setStockEntries([]);
-        setStockFetchError('Empty response from server');
+        //setStockFetchError('Empty response from server');
       }
     } catch (err) {
       console.error('Failed to fetch stock entries for', sku, err);
       setStockEntries([]);
     }
   };
+  //populate the batchcode textbox from recent sku card
+  const setStockBatchCodeFromEntry = (item) => {
+    console.log(item);
+    //const newDate = extractDateOnly(item.exp_date)
+    //populate existing stock form block according to selected batch code
+    setFormDataStock({
+      batch_code: item.batch_code,
+      quantity: item.quantity,
+      threshold_limit: item.threshold_limit,
+      stock_price: item.stock_price,
+      retail_price: item.retail_price,
+      expired_datetime: item.exp_date,
+      //expired_datetime: "2025-10-31T00:00:00.000Z",
+      availability: item.availability,
+
+      discount: item.discount_price
+    });
+  }
+  const setReturnBatchCodeFromEntry = (stock) => {
+    // console.log(stock);
+    // setFormDataReturnItem(prev => ({ ...prev, stock: stock }));
+  }
   const handleStockInputChange = (e) => {
     const { name, value } = e.target;
     console.log(name + ": " + value);
     setFormDataStock(prev => ({ ...prev, [name]: value }));
+
+  // clear only that field's error if present
+  setFormErrors(prev => {
+    if (!prev || !prev[name]) return prev;
+    const next = { ...prev };
+    delete next[name];
+    return next;
+  });
+
   };
   const [formDataSupplier, setFormDataSupplier] = useState({
     id: 0,
@@ -429,20 +737,31 @@ function InventoryRestock() {
     setFormDataSupplier(prev => ({ ...prev, [name]: value }));
   };
   const [formDataReturnItem, setFormDataReturnItem] = useState({
-    sku: "---",
+    sku: "",
 
     stock_price: 0,
     retail_price: 0,
 
 
-    batch_code: 0,
+    batch_code: "",
     quantity: 0,
-    return_description: "returning item"
+    return_description: ""
   });
+  const [formReturnErrors, setFormReturnErrors] = useState({});
+
   const handleReturnItemInputChange = (e) => {
     const { name, value } = e.target;
     console.log(name + ": " + value);
     setFormDataReturnItem(prev => ({ ...prev, [name]: value }));
+
+  // Clear error for this field if present
+  setFormReturnErrors(prev => {
+    if (!prev || !prev[name]) return prev;
+    const next = { ...prev };
+    delete next[name];
+    return next;
+  });
+
   };
   const [transactionData, setTransactionData] = useState({
     supplier_id: "",
@@ -451,7 +770,7 @@ function InventoryRestock() {
     preparedBy: "prep123",
     auth_id: "",
     authorizedBy: "auth123",
-    date: "2020",
+    date: "",
 
     invoiceNo: "No1234",
     description: "returning item",
@@ -473,83 +792,102 @@ function InventoryRestock() {
     setTransactionData(prev => ({ ...prev, [name]: value }));
   };
 
-  // Load item object into selectd item list
-  const loadItemtoForm = (item) => {
-    //load item basic details(loaded for all item types-reg, return...etc)
-    setFormDataRegItem({
-      sku: item.sku,
+  // Load item object into selectd item table from cards
+  const loadItemtoList = (item) => {
 
-      _id: item._id,
-      id: item.id,
-      stock_trace: item.stock_trace,
-      item_name: item.item_name,
-      item_image_url: item.item_image_url,
-      //batch_code: item.batch_code,
-      maximum_capacity: item.maximum_capacity,
-      uom_id: item.uom_id,
-      category_id: item.category_id,
-      inventory_id: item.inventory_id,
-      item_update_datetime: item.item_update_datetime,
-      item_created_datetime: item.item_created_datetime,
-      __v: item._v,
-      uom: {
-        _id: item.uom?._id,
-        id: item.uom?._id.id,
-        symbol: item.uom?.symbol,
-        unit_name: item.uom?.unit_name,
-        __v: item.uom?._v,
+    if (rightActiveSection != "return") {
+      const newRegItem = {
+        _id: item._id,
+        id: item.id,
+        stock_trace: item.stock_trace,
+        item_name: item.item_name,
+        item_image_url: item.item_image_url,
+        maximum_capacity: item.maximum_capacity,
+        uom_id: item.uom_id,
+        category_id: item.category_id,
+
+        batch_code: "",
+
+        uom: {
+        id: item.uom.id,
+        symbol: item.uom.symbol,
+        unit_name: item.uom.unit_name,
       },
       category: {
-        _id: item.category?._id,
-        id: item.category?.id,
-        brand: item.category?.brand,
-        type: item.category?.type,
-        __v: item.category?._v,
+        id: item.category.id,
+        brand: item.category.brand,
+        type: item.category.type,
       },
-      inventory: item.inventory,
-      availability: item.availability
-    });
 
-    // setFormDataStock({
-    //   sku: "skupsps",
-    //   quantity: 150,
-    //   threshold_limit: 20,
-    //   stock_price: 20.0,
-    //   retail_price: 35.0,
-    //   expired_datetime: "2025-12-31T23:59:59",
-    //   availability: true
-    // });
-    //load item into bucket just in case
-    setSelectedRegItem(item);
+        sku: item.sku,
+        quantity: 0,
+        threshold_limit: 0,
+        stock_price: 0,
+        retail_price: 0,
+        expired_datetime: "",
+        availability: true,
 
-    setFormDataRegItem(fd => ({ ...fd, ...item }));
-    fetchStockEntries(item.sku);
+        item_discount_amt: 0,
+
+        uom_symbol: formDataStock.uom?.uom_symbol
+      };
+      console.log(newRegItem);
+      //setSelectedStockItemList(prev => [...prev, newRegItem]);
+      //TODO: do a validation first: if item already exists, don't add it(can be changed to update mulitple items with different batch codes)
+      setSelectedStockItemList(prev => 
+        prev.some(item => item.id === newRegItem.id) 
+          ? prev 
+          : [...prev, newRegItem]
+      );
+    }
+    //item is added to the table as a return item
+    else {
+      console.log("return item was selected");
+
+      //TODO: fix quantity redunduncy here
+      const newRetItem = {
+
+        _id: item._id,
+        id: item.id,
+        stock_trace: item.stock_trace,
+        item_name: item.item_name,
+        item_image_url: item.item_image_url,
+        maximum_capacity: item.maximum_capacity,
+        uom_id: item.uom_id,
+        category_id: item.category_id,
+        
+        sku: item.sku,
+        threshold_limit: 0,
+        stock_price: 0,
+        retail_price: 0,
+        expired_datetime: "",
+        availability: formDataStock.availability,
+
+        batch_code: "",
+        quantity: 0,
+        uom_symbol: formDataStock.uom?.uom_symbol,
+
+        item_discount_amt: 0,
+
+        return_description: "",
+        return_quantity: 0
+      };
+      console.log(newRetItem);
+
+      //TODO: do a validation first: if item already exists, don't add it(can be changed to update mulitple items with different batch codes)
+      //setSelectedReturnItemList(prev => [...prev, newRetItem]);
+      setSelectedReturnItemList(prev => 
+        prev.some(item => item.id === newRetItem.id) 
+          ? prev 
+          : [...prev, newRetItem]
+      );
+    }
 
 
-
-
-
-    //**________________________________________________________________________________________________________________________________
-    // 2. extract its category & brand:
-    const { type, brand } = item.category;
-    // 3a. set the category‐dropdown state (this also fires your useEffect to populate brandOptions)
-    setSelectedCategoryType(type);
-    // 3b. explicitly set the form’s dropdown values:
-    setFormCategoryData({
-      categoryType: type,
-      brand,
-    });
-    //set unit of measure in the dropdown
-    // 3. pre‐select the UOM dropdown
-    setFormUOMData(item.uom.id);
-    // and keep formData.uom_id correct:
-    setFormData(fd => ({ ...fd, uom_id: item.uom.id, uom: item.uom }));
-    //**________________________________________________________________________________________________________________________________
   };
 
-
-
-
+  //to make left section's return item block visible only after selecting a return item from the table
+  const [returnItemSelected, setReturnItemSelected] = useState(false);
 
 
   // Method to set current date (reusable function)
@@ -571,17 +909,21 @@ function InventoryRestock() {
   };
 
   // useEffect to set current date on component mount
+  // Refetch when section becomes active
   useEffect(() => {
+    if (isActive) {
     // Only set if not already set (e.g., for editing existing data)
     // if (!formDataStock.expired_datetime) {
     setCurrentDateToExpired();
     // }
-  }, []); // Empty dependency array to run once on mount
+    }
+  }, [isActive]); // Empty dependency array to run once on mount
 
 
 
   const registerTransaction = async (e) => {
-
+    //setModal({ open: true, type: 'success' });
+    //return;
 
     //create reg item list for req data
     // Function to transform selected items to the required format
@@ -589,32 +931,24 @@ function InventoryRestock() {
       return selectedStockItemList.map(item => ({
         sku: item.sku,
         qty: item.quantity,
-        stock_price: item.stock_price,
+        //stock price is deducted with the discount upon the request sendint 
+        stock_price: item.stock_price-item.item_discount_amt,
         retail_price: item.retail_price,
         exp_date: item.expired_datetime,
         batch_code: item.batch_code
       }));
     };
+    console.log(selectedReturnItemList);
     //create ret item list for ret data
     const transformToReturnedItems = () => {
       return selectedReturnItemList.map(item => ({
         sku: item.sku,
         batch_code: item.batch_code,
-        qty: item.quantity,
+        qty: item.return_quantity,
         description: item.return_description
       }));
     };
 
-    //     {
-    //   sku: "SKU102",
-    //   batch_code: "BATCH456",
-    //   qty: 10,
-    //   description: "Damaged item"
-    // }
-
-
-    //setFormStatus("loading");
-    //e.preventDefault();
     try {
       const requestData = {
         sup_id: transactionData.supplier_id,
@@ -625,55 +959,25 @@ function InventoryRestock() {
         payment_method: formDataSupplier.payment_method,
         expenses: formDataSupplier.expenses,
 
-        discount: transactionData.discountAmount,
-        current_amount: 100.00,
-        cash_amount: 95.00,
-        change_amount: 5.00,
-        total_amount: 105.00,
+        discount: finalDiscount,
+        current_amount: 0,
+        cash_amount: cashAmount,
+        change_amount: changeAmount,
+        total_amount: (returnTotal+stockTotal),
 
         exe_level: "medium",
 
         added_items: transformToAddedItems(), //contatins a list
         return_items: transformToReturnedItems() //contains a list
       };
-      //       const requestData = {
-      //   sup_id: 1,
-      //   prep_agent_id: 2,
-      //   auth_agent_id: 3,
-      //   invoice_no: "INdVd005",
-      //   bill_no: "BIdLLd005",
-      //   payment_method: "cash",
-      //   discount: 5.00,
-      //   expenses: 10.00,
-      //   current_amount: 100.00,
-      //   cash_amount: 95.00,
-      //   change_amount: 5.00,
-      //   total_amount: 105.00,
-      //   exe_level: "medium",
-      //   added_items: [
-      //     {
-      //       sku: "SKU101",
-      //       qty: 50,
-      //       stock_price: 1.50,
-      //       retail_price: 2.00,
-      //       exp_date: "2025-12-31T00:00:00.000Z",
-      //       batch_code: "BATCH123"
-      //     }
-      //   ],
-      //   return_items: [
-      //     {
-      //       sku: "SKU102",
-      //       batch_code: "BATCH456",
-      //       qty: 1,
-      //       description: "Damaged item"
-      //     }
-      //   ]
-      // };
       console.log(requestData);
       const response = await apiClient.post("api/restocks", requestData);
 
       if (response.data.status === "success") {
-        //setModal({ open: true, type: 'success' });
+        //generate a new invoice number
+        setInvoiceGenerate(invoiceGenerate + 1);
+
+        setModal({ open: true, type: 'success' });
         // Add new item to local state
         //alert("Item created successfully!");
         //toast.open("Item created successfully", 4000, 'Success', 'success');
@@ -687,6 +991,7 @@ function InventoryRestock() {
         // }, 4000);
         // clearUserInput();
       } else {
+        setModal({ open: true, type: 'failed' });
         //setModal({ open: true, type: 'failed' });
         console.log(response.data.data.message);
         //alert(response.data.message || "Failed to create item");
@@ -736,15 +1041,6 @@ function InventoryRestock() {
               {openFormBlock == 'item' ? <ChevronUp /> : <ChevronDown />}
             </button>
             {(openFormBlock == 'item') && (
-              /* 
-                            onClick={() => setOpenItem(!openItem)}
-                            className="w-full flex justify-between items-center bg-white px-4 py-2 text-lg font-bold"
-                          >
-                            <span className="text-gray-400">ITEM DESCIRPTION</span>
-                            {openItem ? <ChevronUp /> : <ChevronDown />}
-                          </button>
-                          {openItem && (*/
-
               <div className="mx-4">
                 <div className="flex flex-row px-4 items-center max-h-[12rem]">
                   <div className="">
@@ -757,6 +1053,7 @@ function InventoryRestock() {
                       <p className="text-sm font-semibold text-gray-800">Name</p>
                       <p className="text-sm text-gray-700">{formDataRegItem.item_name}</p>
                       <p className="text-sm font-semibold text-gray-800">Category</p>
+                      {/* {console.log(formDataRegItem.category)} */}
                       <p className="text-sm text-gray-700">{formDataRegItem?.category?.type}</p>
                       {/* <p className="text-sm font-semibold text-gray-800">Current Qty</p> */}
                       {/* <p className="text-sm text-gray-700">{formDataStock?.quantity}/{formDataRegItem?.maximum_capacity}({formDataRegItem?.uom?.symbol})</p> */}
@@ -771,7 +1068,7 @@ function InventoryRestock() {
           <div className="border">
             <button
               // onClick={() => setOpenStock(!openStock)}
-              openFormBlock
+              //openFormBlock
               onClick={() => setopenFormBlock('stock')}
               className="w-full flex justify-between items-center bg-white px-4 py-2 text-lg font-bold"
             >
@@ -793,21 +1090,27 @@ function InventoryRestock() {
                         value={formDataStock.batch_code}
                         onChange={handleStockInputChange}
                         //placeholder=""
-                        className="w-full px-3 py-2 border bg-[#F8F8F8] border-[#EBEBEB] focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                        className={`w-full px-3 py-2 border ${
+                          formErrors.batch_code ? "border-red-500 focus:ring-red-500" : "border-[#EBEBEB] focus:ring-blue-500"
+                        } bg-[#F8F8F8] focus:outline-none focus:ring-2 focus:border-transparent`}
                       />
+                      {formErrors.batch_code && <p className="text-red-500 text-xs mt-1">{formErrors.batch_code}</p>}
                     </div>
                     <div>
                       <label className="block text-sm font-medium text-gray-400 mb-1">
                         Quantity
                       </label>
+                      {/* Quantity */}
                       <input
                         type="number"
                         name="quantity"
                         value={formDataStock.quantity}
                         onChange={handleStockInputChange}
-                        //placeholder=""
-                        className="w-full px-3 py-2 border bg-[#F8F8F8] border-[#EBEBEB] focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                        className={`w-full px-3 py-2 border ${
+                          formErrors.quantity ? "border-red-500 focus:ring-red-500" : "border-[#EBEBEB] focus:ring-blue-500"
+                        } bg-[#F8F8F8] focus:outline-none focus:ring-2 focus:border-transparent`}
                       />
+                      {formErrors.quantity && <p className="text-red-500 text-xs mt-1">{formErrors.quantity}</p>}
                     </div>
                   </div>
                   <div className="grid grid-cols-2 gap-4">
@@ -821,8 +1124,11 @@ function InventoryRestock() {
                         value={formDataStock.threshold_limit}
                         onChange={handleStockInputChange}
                         //placeholder=""
-                        className="w-full px-3 py-2 border bg-[#F8F8F8] border-[#EBEBEB] focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                        className={`w-full px-3 py-2 border ${
+                          formErrors.threshold_limit ? "border-red-500 focus:ring-red-500" : "border-[#EBEBEB] focus:ring-blue-500"
+                        } bg-[#F8F8F8] focus:outline-none focus:ring-2 focus:border-transparent`}
                       />
+                      {formErrors.threshold_limit && <p className="text-red-500 text-xs mt-1">{formErrors.threshold_limit}</p>}
                     </div>
                     <div>
                       <label className="block text-sm font-medium text-gray-400 mb-1">
@@ -832,8 +1138,11 @@ function InventoryRestock() {
                         name="availability"
                         value={formDataStock.availability}
                         onChange={handleStockInputChange}
-                        className="w-full px-3 py-2 bg-[#F8F8F8] border border-[#EBEBEB]"
+                        className={`w-full px-3 py-2 border ${
+                          formErrors.quantity ? "border-red-500 focus:ring-red-500" : "border-[#EBEBEB] focus:ring-blue-500"
+                        } bg-[#F8F8F8] focus:outline-none focus:ring-2 focus:border-transparent`}
                       >
+                      {formErrors.quantity && <p className="text-red-500 text-xs mt-1">{formErrors.quantity}</p>}
                         <option value="">-- select availability --</option>
                         <option value={true}>Available</option>
                         <option value={false}>Unavailable</option>
@@ -851,8 +1160,11 @@ function InventoryRestock() {
                         value={formDataStock.stock_price}
                         onChange={handleStockInputChange}
                         //placeholder=""
-                        className="w-full px-3 py-2 border bg-[#F8F8F8] border-[#EBEBEB] focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                        className={`w-full px-3 py-2 border ${
+                          formErrors.stock_price ? "border-red-500 focus:ring-red-500" : "border-[#EBEBEB] focus:ring-blue-500"
+                        } bg-[#F8F8F8] focus:outline-none focus:ring-2 focus:border-transparent`}
                       />
+                      {formErrors.stock_price && <p className="text-red-500 text-xs mt-1">{formErrors.stock_price}</p>}
                     </div>
                     <div>
                       <label className="block text-sm font-medium text-gray-400 mb-1">
@@ -864,8 +1176,11 @@ function InventoryRestock() {
                         value={formDataStock.retail_price}
                         onChange={handleStockInputChange}
                         //placeholder=""
-                        className="w-full px-3 py-2 border bg-[#F8F8F8] border-[#EBEBEB] focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                        className={`w-full px-3 py-2 border ${
+                          formErrors.retail_price ? "border-red-500 focus:ring-red-500" : "border-[#EBEBEB] focus:ring-blue-500"
+                        } bg-[#F8F8F8] focus:outline-none focus:ring-2 focus:border-transparent`}
                       />
+                      {formErrors.retail_price && <p className="text-red-500 text-xs mt-1">{formErrors.retail_price}</p>}
                     </div>
                   </div>
                   <div className="grid grid-cols-2 gap-4">
@@ -891,29 +1206,33 @@ function InventoryRestock() {
                           value={formDataStock.expired_datetime ? formDataStock.expired_datetime.split('T')[0] : ''}
                           onChange={(e) => {
                             const selectedDate = e.target.value;
-                            console.log("date input value: " + selectedDate);
+                            console.log("date input value:", selectedDate);
                             if (selectedDate) {
-                              // Format to UTC midnight: YYYY-MM-DDT00:00:00.000Z (or change to T23:59:59.000Z for end of day)
-                              const utcMidnight = `${selectedDate}T00:00:00.000Z`;
-                              console.log("to formData:" + utcMidnight)
+                              const localDateTime = appendCurrentTimeToDate(selectedDate);
+                              console.log("to formData:", localDateTime);
                               setFormDataStock({
                                 ...formDataStock,
-                                expired_datetime: utcMidnight
+                                expired_datetime: localDateTime,
                               });
                             } else {
-                              // Clear the field if date is empty
-                              setFormDataStock({ ...formDataStock, expired_datetime: null });
+                              setFormDataStock({
+                                ...formDataStock,
+                                expired_datetime: null,
+                              });
                             }
                           }}
                           name="expired_datetime"
-                          className="bg-gray-50 border border-gray-300 text-gray-900 text-sm focus:ring-blue-500 focus:border-blue-500 block w-full px-3 py-2"
                           placeholder="Select date"
-                        />
-                      </div>
+                          className={`w-full px-3 py-2 border ${
+                            formErrors.expired_datetime ? "border-red-500 focus:ring-red-500" : "border-[#EBEBEB] focus:ring-blue-500"
+                          } bg-[#F8F8F8] focus:outline-none focus:ring-2 focus:border-transparent`}
+                          />
+                          {formErrors.expired_datetime && <p className="text-red-500 text-xs mt-1">{formErrors.expired_datetime}</p>}
+                          </div>
                     </div>
-                    {/* <div>
+                    <div>
                       <label className="block text-sm font-medium text-gray-400 mb-1">
-                        Discount (%)
+                        Discount (Rs/-)
                       </label>
                       <input
                         type="number"
@@ -921,9 +1240,12 @@ function InventoryRestock() {
                         value={formDataStock.discount}
                         onChange={handleStockInputChange}
                         placeholder=""
-                        className="w-full px-3 py-2 border bg-[#F8F8F8] border-[#EBEBEB] focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
-                      />
-                    </div> */}
+                        className={`w-full px-3 py-2 border ${
+                          formErrors.discount ? "border-red-500 focus:ring-red-500" : "border-[#EBEBEB] focus:ring-blue-500"
+                        } bg-[#F8F8F8] focus:outline-none focus:ring-2 focus:border-transparent`}
+                        />
+                      {formErrors.discount && <p className="text-red-500 text-xs mt-1">{formErrors.discount}</p>}
+                    </div>
                   </div>
 
                   <p>Recent Batch Code Changes</p>
@@ -932,7 +1254,11 @@ function InventoryRestock() {
                       <div className="text-gray-500">No recent batches</div>
                     ) : (
                       stockEntries.map((s, i) => (
-                        <div key={s.batch_code + i} className="flex flex-row items-center justify-between bg-[#F6F6F6] px-2 py-1 text-sm text-black w-[380px]">
+                        <div
+                          key={s.batch_code + i}
+                          className={`${s.batch_code === formDataStock.batch_code ? 'border-4 border-blue-500' : ''} flex flex-row items-center justify-between bg-[#F6F6F6] px-2 py-1 text-sm text-black w-[380px]`}
+                          onClick={() => setStockBatchCodeFromEntry(s)}
+                        >
                           <div className="flex flex-col">
                             <span className="text-md font-bold">Batchcode:</span>
                             <span className="text-gray-600">{s.batch_code}</span>
@@ -1045,8 +1371,9 @@ function InventoryRestock() {
                         className="w-full px-3 py-2 bg-[#F8F8F8] border border-[#EBEBEB] focus:outline-none focus:ring-2 focus:ring-blue-500"
                       >
                         <option value="">-- select payment method --</option>
-                        <option value="bank">Bank Check</option>
-                        <option value="cash">Cash</option>
+                        <option value="bank_transfer">Bank Check</option>
+                        <option value="cheque">Cheque</option>
+                        <option value="other">Other</option>
                       </select>
                     </div>
                     <div>
@@ -1070,7 +1397,7 @@ function InventoryRestock() {
           </div>
 
           {/* ▼ return description block ▼ */}
-          {(rightActiveSection === "return") && (
+          {(returnItemSelected) && (
             <div className="bg-white">
               <button
                 onClick={() => setopenFormBlock('return')}
@@ -1089,13 +1416,16 @@ function InventoryRestock() {
                           Quantity
                         </label>
                         <input
-                          type="text"
+                          type="number"
                           name="quantity"
                           value={formDataReturnItem.quantity}
                           onChange={handleReturnItemInputChange}
                           placeholder="Enter quantity"
-                          className="w-full px-3 py-2 bg-[#F8F8F8] border border-[#EBEBEB] focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                          className={`w-full px-3 py-2 bg-[#F8F8F8] border ${
+                            formReturnErrors.quantity ? "border-red-500 focus:ring-red-500" : "border-[#EBEBEB] focus:ring-blue-500"
+                          } focus:outline-none focus:ring-2 focus:border-transparent`}
                         />
+                        {formReturnErrors.quantity && <p className="text-red-500 text-xs mt-1">{formReturnErrors.quantity}</p>}
                       </div>
                     </div>
                     <div className='mt-1'>
@@ -1103,22 +1433,27 @@ function InventoryRestock() {
                         Description
                       </label>
                       <textarea
-                        name="description"
+                        name="return_description"
+                        type="text"
                         value={formDataReturnItem.return_description}
                         onChange={handleReturnItemInputChange}
                         placeholder="Enter details..."
                         rows={3}
-                        className="w-full mt-2 px-3 py-2 bg-[#F8F8F8] border border-[#EBEBEB] focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                        className={`w-full mt-2 px-3 py-2 bg-[#F8F8F8] border ${
+                          formReturnErrors.return_description ? "border-red-500 focus:ring-red-500" : "border-[#EBEBEB] focus:ring-blue-500"
+                        } focus:outline-none focus:ring-2 focus:border-transparent`}
                       />
+                      {formReturnErrors.return_description && <p className="text-red-500 text-xs mt-1">{formReturnErrors.return_description}</p>}
                     </div>
                   </div>
-                  <p className="text-gray-400 font-semibold">Select the batchcode</p>
+                  {/* <p className="text-gray-400 font-semibold">Select the batchcode</p>
                   <div className="flex flex-col gap-3 overflow-y-scroll overflow-x-hidden h-[13rem] -mr-4">
                     {stockEntries.length === 0 ? (
                       <div className="text-gray-500">No batches available</div>
                     ) : (
                       stockEntries.map((s, i) => (
-                        <div key={s.batch_code + i} className="flex flex-row items-center justify-between bg-[#F6F6F6] px-2 py-1 text-sm text-black w-[380px]">
+                        <div key={s.batch_code + i} className="flex flex-row items-center justify-between bg-[#F6F6F6] px-2 py-1 text-sm text-black w-[380px]"
+                        onClick={()=>setReturnBatchCodeFromEntry(s.batch_code)}>
                           <div className="flex flex-col">
                             <span className="text-md font-bold">SKU:</span>
                             <span className="text-gray-600">{s.sku}</span>
@@ -1130,9 +1465,8 @@ function InventoryRestock() {
                         </div>
                       ))
                     )}
-                    {/* end return batch list */}
 
-                  </div>
+                  </div> */}
                 </div>
 
               )}
@@ -1145,7 +1479,7 @@ function InventoryRestock() {
 
         </div>
         {/* Bottom bar */}
-        <div className="flex flex-row w-full gap-2">
+        <div className="flex flex-row w-full mt-[10rem] gap-2">
           {/* <button
             className="flex items-center flex-1 min-w-0 h-10 px-2 py-2 bg-[#D01710] text-white hover:bg-red-600 transition-colors text-sm"
             // onClick={() => generatePdf('print')}
@@ -1155,9 +1489,14 @@ function InventoryRestock() {
           </button> */}
           <button
             onClick={() => {
-              clearUserInput();
+              //clearing only stock form block for now
+              //should i also clear reg item data also?: yess
+              clearFormInput();
+              setReturnItemSelected(false);
+              //also clear the recent batch code changes
+              setStockEntries([]);
+
               //switch from update item button to add item button
-              setUserEditing(false)
             }}
             className="flex-1 min-w-0 h-10 px-3 py-2 border bg-[#727272] border-gray-300 text-white hover:bg-gray-700 transition-colors text-sm"
           >
@@ -1165,9 +1504,9 @@ function InventoryRestock() {
           </button>
           {/* switch between update and add button functions based on item card selection and clear form button click */}
           <button
-            // onClick={isUserEditting ? updateItem : createItem}
-            onClick={addItemToList}
-            className="flex-1 min-w-0 h-10 px-3 py-2 bg-blue-600 text-white hover:bg-[#1A318C] transition-colors text-sm"
+            onClick={addNewRegItem}
+            disabled={formDataRegItem.id === 0}
+            className="flex-1 min-w-0 h-10 px-3 py-2 bg-blue-600 text-white enabled:hover:bg-[#1A318C] transition-colors text-sm disabled:bg-gray-400 disabled:text-gray-200 disabled:cursor-not-allowed"
           >
             <span className="truncate">Add Item</span>
           </button>
@@ -1241,7 +1580,7 @@ function InventoryRestock() {
             <div className="flex flex-col w-1/3">
               <div>
                 <p>Date:</p>
-                <p className="text-2xl font-semibold">{transactionData.date}</p>
+                <p className="text-2xl font-semibold">{getCurrentDate()}</p>
               </div>
               <div>
                 <p>Invoice No:</p>
@@ -1309,29 +1648,35 @@ function InventoryRestock() {
               {selectedStockItemList.map((item, index) => (
                 <tr
                   onClick={() => {
-                    //alert("reg i");
-                    selectRowStock();
+                    //alert("item added");
+                    addRegItemToForm(item);
                   }}
                   key={item.id || generateUniqueString()} // Use the previously defined generateUniqueString
-                  className={`border-b border-gray-200 hover:bg-gray-50 cursor-pointer transition-colors`}
+                  //add blue border by comparing item name and id. prevent both item from return and restock by determining retrunItemSelected.
+                  className={`${item.id === formDataRegItem.id && item.item_name === formDataRegItem.item_name && !returnItemSelected ? 'border-4 border-blue-500' : 'border-b border-gray-200'} hover:bg-gray-50 cursor-pointer transition-colors`}
                 >
                   <td className="px-2 lg:px-4 py-2 lg:py-3 text-xs lg:text-sm text-gray-700">
                     {index + 1}
                   </td>
                   <td className="px-2 lg:px-4 py-2 lg:py-3 text-xs lg:text-sm text-gray-700">
-                    {item.sku || generateUniqueString()}
+                    {item.sku 
+                    // || generateUniqueString()
+                    }
                   </td>
                   <td className="px-2 lg:px-4 py-2 lg:py-3 text-xs lg:text-sm text-gray-700">
                     {item.quantity} ({item.uom_symbol})
                   </td>
+                  {/* stock prices are shown with their discounts deducted */}
                   <td className="px-2 lg:px-4 py-2 lg:py-3 text-xs lg:text-sm text-gray-700">
-                    {item.stock_price.toFixed(2)}
+                    {(item.stock_price).toFixed(2) - (item.item_discount_amt).toFixed(2)}
                   </td>
                   <td className="px-2 lg:px-4 py-2 lg:py-3 text-xs lg:text-sm text-gray-700">
-                    {(item.stock_price * item.quantity).toFixed(2)}
+                    {
+                    (((item.stock_price).toFixed(2) - (item.item_discount_amt).toFixed(2)) * item.quantity).toFixed(2)}
                   </td>
+                  {/* retail prices doesn't have discounts (for now) */}
                   <td className="px-2 lg:px-4 py-2 lg:py-3 text-xs lg:text-sm text-gray-700">
-                    {item.retail_price.toFixed(2)}
+                    {item.retail_price.toFixed(2) - (item.item_discount_amt).toFixed(2)}
                   </td>
                   <td className="px-2 lg:px-4 py-2 lg:py-3 text-xs lg:text-sm text-gray-700">
                     {(item.retail_price * item.quantity).toFixed(2)}
@@ -1339,10 +1684,15 @@ function InventoryRestock() {
                   <td>
                     <button
                       type="button"
-                      onClick={() => removeItemFromList(item.id || generateUniqueString())}
+                      onClick={(e) => { // 'e' represents the React synthetic event
+                        e.stopPropagation(); // This stops the event from reaching the row
+                        removeStockItemFromList(item.id);
+                        //alert("item removed");
+                      }}
                       aria-label="Close notification"
                       className="m-3 w-5 h-5 rounded-full bg-black inline-flex items-center justify-center focus:outline-none"
                     >
+                      {/* Your SVG icon remains the same */}
                       <svg
                         className="w-4 h-4 text-white"
                         viewBox="0 0 24 24"
@@ -1357,8 +1707,8 @@ function InventoryRestock() {
                         <line x1="6" y1="6" x2="18" y2="18" />
                       </svg>
                     </button>
-                  </td>
-                </tr>
+                  </td>                
+                  </tr>
               ))}
 
               {/* Map selectedReturnItemList */}
@@ -1366,19 +1716,19 @@ function InventoryRestock() {
                 <tr
                   onClick={() => {
                     //alert("ret i");
-                    selectRowReturn();
+                    addReturnItemToForm(item);
                   }}
-                  key={item.id || generateUniqueString()}
-                  className={`border-b bg-red-100 border-gray-200 hover:bg-red-200 cursor-pointer transition-colors`}
+                  key={item.id}
+                  className={`${item.id === formDataRegItem.id && item.item_name === formDataRegItem.item_name && returnItemSelected ? 'border-4 border-red-400' : 'border-b border-gray-200'} bg-red-100 hover:bg-red-200 cursor-pointer transition-colors`}
                 >
                   <td className="px-2 lg:px-4 py-2 lg:py-3 text-xs lg:text-sm text-gray-700">
                     {selectedStockItemList.length + index + 1} {/* Continue numbering */}
                   </td>
                   <td className="px-2 lg:px-4 py-2 lg:py-3 text-xs lg:text-sm text-gray-700">
-                    {item.sku || generateUniqueString()}
+                    {item.sku}
                   </td>
                   <td className="px-2 lg:px-4 py-2 lg:py-3 text-xs lg:text-sm text-gray-700">
-                    {item.quantity} ({item.uom_symbol})
+                    {item.return_quantity} ({item.uom_symbol})
                   </td>
                   <td className="px-2 lg:px-4 py-2 lg:py-3 text-xs lg:text-sm text-gray-700">
                     {/* {item.stock_price.toFixed(2)} */}
@@ -1395,7 +1745,7 @@ function InventoryRestock() {
                   <td>
                     <button
                       type="button"
-                      onClick={() => removeItemFromList(item.id || generateUniqueString())}
+                      onClick={() => removeReturnItemFromList(item.id)}
                       aria-label="Close notification"
                       className="m-3 w-5 h-5 rounded-full bg-black inline-flex items-center justify-center focus:outline-none"
                     >
@@ -1429,28 +1779,31 @@ function InventoryRestock() {
               <div className="mb-6">
                 <label className="block text-sm text-gray-400 mb-2">Discount ( Rs. )</label>
                 <input
+                  // type="number"
+                  // name="discountAmount"
+                  // value={transactionData.discountAmount}
+                  // onChange={handleTransactionDataInputChange}
                   type="number"
-                  name="discountAmount"
-                  value={transactionData.discountAmount}
-                  onChange={handleTransactionDataInputChange}
+                  value={finalDiscount}
+                  onChange={(e) => setFinalDiscount(e.target.value)}
                   className="w-full px-3 py-3 bg-[#F8F8F8] border border-[#EBEBEB] text-right rounded"
                   placeholder="0.00"
                 />
               </div>
 
               {/* amounts area: two columns with a vertical divider */}
-              <div className="flex gap-6 items-start">
+              <div className="flex gap-6 py-10 items-start">
                 {/* left column inside amount area */}
                 <div className="flex-1">
                   <div className="mb-6">
-                    <p className="text-sm text-gray-500">Discount Amount</p>
-                    <p className="text-xl font-semibold">{transactionData.discountAmount}</p>
+                    <p className="text-sm text-gray-500">Restock Amount</p>
+                    <p className="text-xl font-semibold">{stockTotal.toFixed(2)}</p>
                   </div>
 
-                  <div className="mt-6">
+                  {/* <div className="mt-6">
                     <p className="text-sm font-semibold text-gray-700">Previous Amount</p>
-                    <p className="text-3xl font-extrabold text-black">{transactionData.previousAmount}</p>
-                  </div>
+                    <p className="text-3xl font-bold text-black">{transactionData.previousAmount}</p>
+                  </div> */}
                 </div>
 
                 {/* vertical divider */}
@@ -1460,13 +1813,13 @@ function InventoryRestock() {
                 <div className="flex-1 pl-6">
                   <div className="mb-6">
                     <p className="text-sm text-red-500">Return Amount</p>
-                    <p className="text-xl font-semibold text-red-500">{transactionData.returnAmount}</p>
+                    <p className="text-xl font-semibold text-red-500"> {returnTotal.toFixed(2)}</p>
                   </div>
 
-                  <div className="mt-6">
+                  {/* <div className="mt-6">
                     <p className="text-sm text-gray-500">Current Amount</p>
                     <p className="text-xl font-semibold text-gray-700">{transactionData.currentAmount}</p>
-                  </div>
+                  </div> */}
                 </div>
               </div>
             </div>
@@ -1477,9 +1830,12 @@ function InventoryRestock() {
               <div className="mb-6">
                 <label className="block text-sm text-gray-400 mb-2">Cash Amount ( Rs. )</label>
                 <input
+                  // type="number"
+                  // value={transactionData.cashAmount}
+                  // onChange={(e) => setTransactionData(Number(e.target.value))}
                   type="number"
-                  value={transactionData.cashAmount}
-                  onChange={(e) => setTransactionData(Number(e.target.value))}
+                  value={cashAmount}
+                  onChange={(e) => setCashAmount(e.target.value)}
                   className="w-full px-3 py-3 bg-[#F8F8F8] border border-[#EBEBEB] text-right rounded"
                   placeholder="0.00"
                 />
@@ -1488,13 +1844,16 @@ function InventoryRestock() {
               {/* change amount */}
               <div className="mb-6">
                 <p className="text-sm text-gray-500">Change Amount</p>
-                <p className="text-lg font-semibold text-gray-800">{transactionData.changeAmount}</p>
+                <p className="text-lg font-semibold text-gray-800">
+                  {/* {transactionData.changeAmount} */}
+                  {changeAmount.toFixed(2)}
+                </p>
               </div>
 
               {/* total amount */}
               <div>
                 <p className="text-sm font-semibold text-gray-800">Total Amount</p>
-                <p className="text-4xl font-extrabold text-black">{totalStock}</p>
+                <p className="text-4xl font-bold text-black">{(returnTotal+stockTotal).toFixed()}</p>
               </div>
             </div>
           </div>
@@ -1505,20 +1864,8 @@ function InventoryRestock() {
         {rightActiveSection === "buttons" && (
           <div className="flex flex-col flex-1 p-2 gap-1">
             <button
-              onClick={() => setRightActiveSection("dispose")}
-              className="h-[16rem] flex flex-col items-center justify-center p-4 bg-white rounded shadow hover:bg-gray-100 w-full"
-            >
-              <img
-                src={DisposeItemsImg}
-                alt="Dispose Items"
-                className="w-[8rem] h-[8rem] object-contain mb-2"
-              />
-              <span>Dispose Items</span>
-            </button>
-
-            <button
               onClick={() => setRightActiveSection("add")}
-              className="h-[16rem] flex flex-col items-center justify-center p-4 bg-white rounded shadow hover:bg-gray-100 w-full"
+              className="h-[26rem] flex flex-col items-center justify-center p-4 bg-white rounded shadow hover:bg-gray-100 w-full"
             >
               <img
                 src={AddRegitemsImg}
@@ -1527,18 +1874,18 @@ function InventoryRestock() {
               />
               <span>Add Registered Items</span>
             </button>
-
             <button
               onClick={() => setRightActiveSection("return")}
-              className="h-[16rem] flex flex-col items-center justify-center p-4 bg-white rounded shadow hover:bg-gray-100 w-full"
+              className="h-[26rem] flex flex-col items-center justify-center p-4 bg-white rounded shadow hover:bg-gray-100 w-full"
             >
               <img
                 src={ReturnItemsImg}
                 alt="Return Items"
                 className="w-[8rem] h-[8rem] object-contain mb-2"
               />
-              <span className="text-xl">Return Items</span>
+              <span>Return Items</span>
             </button>
+
 
             {/* White block to fill remaining space */}
             <div className="h-[20rem] bg-white rounded"></div>
@@ -1660,7 +2007,7 @@ function InventoryRestock() {
                   </div>
                 ) : (
                   filteredItems.map((item) => (
-                    <SalesItemCard key={item.id ?? item._id} item={item} onOpen={() => loadItemtoForm(item)} />
+                    <SalesItemCard key={item.id ?? item._id} item={item} onOpen={() => loadItemtoList(item)} />
                   ))
                 )}
               </div>
@@ -1689,6 +2036,7 @@ function InventoryRestock() {
       </div>
 
 
+      {/* integrage this modal later */}
       {/* MODAL OVERLAY */}
       {modal.open && (
         <div
@@ -1698,8 +2046,8 @@ function InventoryRestock() {
         >
           {/* backdrop (click to close) */}
           <div
-            className="absolute inset-0"
-            style={{ backgroundColor: 'rgba(255,255,255,0.55)' }}
+            className="absolute inset-0 bg-black opacity-60"
+            //style={{ backgroundColor: 'rgba(255,255,255,0.55)' }}
             onClick={closeModal}
           />
 
@@ -1733,8 +2081,8 @@ function InventoryRestock() {
             </h3>
             <p className="mt-1 text-sm text-gray-600">
               {modal.type === 'success'
-                ? 'All Changes were Applied.'
-                : 'Something went wrong.'}
+                ? 'Transaction Complete.'
+                : 'Something went wrong, Try again.'}
             </p>
           </div>
         </div>
